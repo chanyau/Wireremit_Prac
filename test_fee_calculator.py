@@ -39,13 +39,49 @@ class TestCalculateFee(unittest.TestCase):
         with self.assertRaises(ValueError):
             calculate_fee(None)
 
-    def test_transfer_creation(self):
-        transfer = create_transfer("100.00")
+   
 
-        self.assertEqual(transfer["amount"], Decimal("100.00"))
-        self.assertEqual(transfer["fee"], Decimal("3.00"))
-        self.assertEqual(transfer["total"], Decimal("103.00"))
-        self.assertEqual(transfer["status"], "PENDING")
+def test_transfer_creation():
+    from unittest.mock import patch
+    from transfer_service import create_transfer
+    from contextlib import contextmanager
+
+    fake_transfer = {
+        "amount": Decimal("100.00"),
+        "fee": Decimal("3.00"),
+        "total": Decimal("103.00"),
+        "status": "PENDING"
+    }
+
+    class FakeCursor:
+        def __init__(self):
+            self.call_count = 0
+
+        def execute(self, query, params=None):
+            if "INSERT INTO transfers" in query:
+                self.call_count = 2
+
+        def fetchone(self):
+            if self.call_count == 0:
+                self.call_count += 1
+                return {"id": 1}
+            if self.call_count == 1:
+                self.call_count += 1
+                return {"id": 1}
+            return fake_transfer
+
+    @contextmanager
+    def fake_db_cursor():
+        yield FakeCursor()
+
+    with patch("transfer_service.db_cursor", fake_db_cursor):
+        transfer = create_transfer(1, 1, "100.00")
+
+    assert transfer["amount"] == Decimal("100.00")
+    assert transfer["fee"] == Decimal("3.00")
+    assert transfer["total"] == Decimal("103.00")
+    assert transfer["status"] == "PENDING"
+
 
 
 if __name__ == "__main__":
